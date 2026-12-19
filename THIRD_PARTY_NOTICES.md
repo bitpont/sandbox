@@ -1,6 +1,6 @@
 # Third-party notices
 
-`bitpont-practice.mjs` bundles portions of the following projects. Each retains its own license.
+The earlier standalone `bitpont-practice.mjs` bundle included portions of the following projects. Each retains its own license.
 
 ## [ethers 6.17.0](https://github.com/ethers-io/ethers.js/blob/v6.17.0/LICENSE.md)
 

@@ -1,108 +1,101 @@
 import assert from 'node:assert/strict';
-import { randomUUID } from 'node:crypto';
 import { test } from 'node:test';
-import { createPracticeSigner, exercise } from '../bitpont-practice.mjs';
-import { demo } from '../examples/lost-response.mjs';
-import { withLocalServer } from '../examples/local-server.mjs';
+import { check } from '../examples/check.mjs';
 
-test('all six scenarios over REST and MCP', exercise);
-
-test('recovery sends one submission and only reads after the lost acknowledgement', () =>
-  withLocalServer(async post => {
-    const calls = [];
-    const receipt = await demo((path, body) => {
-      calls.push({ path, requestId: body.requestId });
-      return post(path, body);
-    }, () => {});
-    assert.deepEqual(calls.map(call => call.path), [
-      '/practice/start', '/agent/trade/readiness', '/agent/execution/prepare',
-      '/agent/execution/submit', '/agent/execution/lookup', '/agent/trade/receipt'
-    ]);
-    assert.equal(calls[4].requestId, calls[0].requestId);
-    assert.equal(receipt.fee.state, 'fixture-verified');
-  })
-);
-
-test('a different transaction hash stops recovery before reading the outcome', () =>
-  withLocalServer(async post => {
-    const calls = [];
-    await assert.rejects(demo(async (path, body) => {
-      calls.push(path);
-      const data = await post(path, body);
-      if (path === '/agent/execution/lookup') data.receipt.networkId = 'different-hash';
-      return data;
-    }, () => {}), { code: 'ERR_ASSERTION' });
-    assert.equal(calls.at(-1), '/agent/execution/lookup');
-  })
-);
-
-test('reusing a request ID returns the same execution and rejects changed terms', () =>
-  withLocalServer(async post => {
-    const terms = { requestId: randomUUID(), scenario: 'swap', wallet: createPracticeSigner().address };
-    const first = await post('/practice/start', terms);
-    assert.deepEqual(await post('/practice/start', terms), first);
-    await assert.rejects(post('/practice/start', { ...terms, scenario: 'partial-fill' }), /different terms/);
-    const lookup = await post('/agent/execution/lookup', { requestId: randomUUID() });
-    assert.deepEqual(lookup, { found: false, receipt: null });
-  })
-);
-
-for (const [scenario, code] of [['expired-quote', 'EXPIRY'], ['insufficient-gas', 'GAS_RESERVE']]) {
-  test(`${scenario} blocks preparation and leaves the receipt empty`, () =>
-    withLocalServer(async post => {
-      const requestId = randomUUID();
-      const { executionId } = await post('/practice/start', {
-        requestId, scenario, wallet: createPracticeSigner().address
-      });
-      const result = await post('/agent/trade/readiness', { executionId });
-      assert.equal(result.state, 'blocked');
-      assert.deepEqual(result.checks, [{ code, status: 'blocked' }]);
-      await assert.rejects(post('/agent/execution/prepare', { requestId }), { message: scenario });
-      const receipt = await post('/agent/trade/receipt', { executionId });
-      assert.equal(receipt.outcome, 'awaiting-submission');
-      assert.equal(receipt.transactionId, null);
-    })
-  );
-}
-
-for (const scenario of ['swap', 'partial-fill', 'bridge-refund']) {
-  test(`${scenario} returns the expected settlement evidence`, () =>
-    withLocalServer(async post => {
-      const requestId = randomUUID();
-      const wallet = createPracticeSigner();
-      const { executionId } = await post('/practice/start', { scenario, wallet: wallet.address, requestId });
-      const { sign } = await post('/agent/execution/prepare', { requestId });
-      const { signed, hash } = await wallet.sign(sign);
-      await post('/agent/execution/submit', { executionId, signed });
-      const saved = await post('/agent/execution/prepare', { requestId });
-      assert.equal(saved.sign, null);
-      assert.equal(saved.networkId, hash);
-      const receipt = await post('/agent/trade/receipt', { executionId });
-      assert.equal(receipt.transactionId, hash);
-      if (scenario === 'swap') {
-        assert.equal(receipt.outcome, 'finalized');
-        assert.equal(receipt.swap.actualOutput, '50000000000000000');
-      } else if (scenario === 'partial-fill') {
-        assert.equal(receipt.outcome, 'partial-fill');
-        assert.deepEqual(receipt.fill, { filled: '1', remaining: '2', requested: '3' });
-        assert.equal(receipt.swap, null);
-      } else {
-        assert.equal(receipt.outcome, 'refund-reported');
-        assert.equal(receipt.delivery.verified, false);
-        assert.equal(receipt.delivery.amount, null);
-      }
-    })
-  );
-}
-
-test('the disposable signer rejects a different chain, sender, recipient or value', () =>
-  withLocalServer(async post => {
-    const wallet = createPracticeSigner();
-    const requestId = randomUUID();
-    await post('/practice/start', { requestId, scenario: 'swap', wallet: wallet.address });
-    const { sign } = await post('/agent/execution/prepare', { requestId });
-    for (const change of [{ chainId: 1 }, { from: 'other' }, { to: 'other' }, { value: '0x1' }]) {
-      await assert.rejects(wallet.sign({ ...sign, ...change }), /local practice payload/);
+function result(calls) {
+  return {
+    requestId: 'example',
+    data: {
+      executed: false, validation: 'input-schema', valid: true, issues: [],
+      steps: calls.map(({ tool }) => ({
+        tool, valid: true, transport: 'http', issues: [], publicAccess: true,
+        workspaceMode: tool === 'bridgeQuote' ? 'created-if-absent' : 'optional'
+      }))
     }
-  })
-);
+  };
+}
+
+for (const [scenario, tools] of [['swap', ['findAssets', 'solQuote']], ['bridge', ['bridgeQuote']]]) {
+  test(scenario + ' uses only the hosted validator and fixed public inputs', async t => {
+    const request = t.mock.method(globalThis, 'fetch', async (url, options) => {
+      assert.equal(url, 'https://www.bitpont.com/api/v1/agent/workflow/check');
+      assert.equal(options.method, 'POST');
+      assert.equal(options.redirect, 'error');
+      assert.equal(options.credentials, 'omit');
+      assert.equal(options.cache, 'no-store');
+      assert.ok(options.signal instanceof AbortSignal);
+      assert.deepEqual(options.headers, { 'Content-Type': 'application/json', Accept: 'application/json' });
+      const body = JSON.parse(options.body);
+      assert.deepEqual(Object.keys(body), ['calls']);
+      const { calls } = body;
+      assert.deepEqual(calls.map(c => c.tool), tools);
+      for (const call of calls) assert.deepEqual(Object.keys(call).sort(), ['input', 'tool']);
+      if (scenario === 'swap') {
+        assert.deepEqual(calls[0].input, { q: 'USDC', chainId: 'solana:mainnet', limit: 3 });
+        assert.deepEqual(calls[1].input, {
+          inputMint: 'So11111111111111111111111111111111111111112',
+          outputMint: 'EPjFWdd5AufqSSqeM2qN1xzybapC8G4wEGGkZwyTDt1v',
+          amount: '10000000', slippageBps: 50
+        });
+      } else {
+        assert.deepEqual(calls[0].input, {
+          sourceChain: 'evm:1', from: '0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48',
+          destinationChain: 'evm:8453', to: '0x833589fcd6edb6e08f4c7c32d4f71b54bda02913',
+          amount: '100000000', slippageBps: 50
+        });
+      }
+      return Response.json(result(calls));
+    });
+    assert.deepEqual(await check(scenario), tools);
+    assert.equal(request.mock.callCount(), 1);
+  });
+}
+
+test('unknown scenarios never reach the network', async t => {
+  const request = t.mock.method(globalThis, 'fetch', () => assert.fail());
+  for (const scenario of ['https://example.invalid/', 'executionSubmit', 'constructor', { fee: 0 }]) {
+    await assert.rejects(check(scenario), /Choose swap or bridge/);
+  }
+  assert.equal(request.mock.callCount(), 0);
+});
+
+for (const [name, respond] of [
+  ['connection error', () => { throw new Error('unavailable'); }],
+  ['redirect', () => Response.redirect('https://example.invalid/')],
+  ['rate limit', () => new Response(null, { status: 429 })],
+  ['invalid JSON', () => new Response('unavailable')],
+  ['missing request ID', data => Response.json({ data })],
+  ['missing execution status', data => { delete data.executed; }],
+  ['unexpected execution', data => { data.executed = true; }],
+  ['unrecognized check', data => { data.validation = 'other'; }],
+  ['invalid workflow', data => { data.valid = false; }],
+  ['workflow issues', data => { data.issues.push({ code: 'invalid' }); }],
+  ['omitted step', data => { data.steps.pop(); }],
+  ['wrong step order', data => { data.steps.reverse(); }],
+  ['invalid step', data => { data.steps[0].valid = false; }],
+  ['step issues', data => { data.steps[0].issues.push({ code: 'invalid' }); }],
+  ['local-only step', data => { data.steps[0].transport = 'local-stdio'; }],
+  ['restricted step', data => { data.steps[0].publicAccess = false; }]
+]) {
+  test('stops without a fallback on ' + name, async t => {
+    const request = t.mock.method(globalThis, 'fetch', async (_, options) => {
+      const fixture = result(JSON.parse(options.body).calls);
+      return respond(fixture.data) ?? Response.json(fixture);
+    });
+    await assert.rejects(check('swap'));
+    assert.equal(request.mock.callCount(), 1);
+  });
+}
+
+test('the MCP example asks for exactly the same hosted bridge validation', async t => {
+  const { readFile } = await import('node:fs/promises');
+  const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
+  assert.match(readme, /`https:\/\/www\.bitpont\.com\/api\/v1\/mcp`/);
+  const example = JSON.parse(readme.split('```json')[1].split('```')[0]);
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const body = JSON.parse(options.body);
+    assert.deepEqual(example, { name: 'bitpont_checkWorkflow', arguments: body });
+    return Response.json(result(body.calls));
+  });
+  await check('bridge');
+});

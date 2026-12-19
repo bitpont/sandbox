@@ -1,68 +1,62 @@
 # Bitpont Sandbox
 
-What should a trading agent do when its submission reaches the server but the response never arrives? Rehearse that failure and five other scenarios through Bitpont’s local REST and MCP interfaces.
+Check a proposed Solana swap or Ethereum to Base bridge using [Bitpont's hosted workflow validator](https://www.bitpont.com/help/ai-agents/validate-agent-workflows/). The validator checks input fields and access requirements without running the proposed calls. You need no wallet, API key or funds. These examples generate no trading fees.
 
-## Compare with hosted Bitpont
+## Run the checks
 
-For an interrupted operation on Bitpont.com, [check the recovery guide](https://www.bitpont.com/developers/agent-recovery/#next-action). Recovery uses the original workspace and request or execution ID. Keep this demo’s signer, IDs and simulated receipts local.
-
-To try the hosted service separately, [run a public market lookup](https://www.bitpont.com/help/ai-agents/#agent-try) or [connect your MCP client](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/). The hosted server starts with search, schema lookup and dispatch. The six practice tools belong to the local sandbox.
-
-## Recover a lost response
-
-Use Node.js 24.2 or newer. After cloning, everything runs offline with no package installation, API key or funded wallet.
+Use Node.js 24.2 or newer and an internet connection. No package installation is required.
 
 ```sh
 git clone https://github.com/bitpont/sandbox.git
 cd sandbox
-node examples/lost-response.mjs
+node examples/check.mjs swap
+node examples/check.mjs bridge
 ```
 
-The [demo](examples/lost-response.mjs) creates a disposable signer, saves the request ID and computes the expected transaction hash. The sandbox records the submission, then returns a simulated error. The client looks up the original request, matches both identifiers and reads the receipt.
+Each command sends one fixed example to `https://www.bitpont.com/api/v1/agent/workflow/check`. The client rejects redirects and stops if Bitpont is unavailable. It never contacts a liquidity provider.
 
-```text
-Prepared request bdb0fb04-a83f-4c89-bcad-c8bdd593ffbc
-Expected hash    0x347430eb09071de2d836825aa06c2d6df2f29aaf8ce1c345765c712f3cb7f51e
-Acknowledgement lost. Looking up the original request.
-Recovered hash   0x347430eb09071de2d836825aa06c2d6df2f29aaf8ce1c345765c712f3cb7f51e
-Outcome          finalized (simulated)
+| Example | Proposed calls | What to check |
+| --- | --- | --- |
+| `swap` | `findAssets`, then `solQuote` | The input is 10,000,000 lamports (0.01 SOL). Keep the SOL and USDC mints in order. |
+| `bridge` | `bridgeQuote` | The input is 100,000,000 base units (100 USDC). Ethereum and Base have different USDC contracts. |
+
+Read [the example inputs](examples/check.mjs). Both set a slippage limit of 50 basis points. Slippage limits are separate from fees. Success means Bitpont accepted the input shapes and reported public access for each proposed tool. Market availability, balances, fees and settlement remain unchecked.
+
+## Check the same bridge plan over MCP
+
+[Connect a client](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/) to `https://www.bitpont.com/api/v1/mcp` over Streamable HTTP. Inspect `bitpont_checkWorkflow` with `bitpont_getTool`. If it is public and read-only, approve just this one set of arguments for `bitpont_callTool`. Keep manual approval enabled because the dispatcher also supports operations that change state.
+
+```json
+{
+  "name": "bitpont_checkWorkflow",
+  "arguments": {
+    "calls": [
+      {
+        "tool": "bridgeQuote",
+        "input": {
+          "sourceChain": "evm:1",
+          "from": "0xa0b86991c6218b36c1d19d4a2e9eb0ce3606eb48",
+          "destinationChain": "evm:8453",
+          "to": "0x833589fcd6edb6e08f4c7c32d4f71b54bda02913",
+          "amount": "100000000",
+          "slippageBps": 50
+        }
+      }
+    ]
+  }
+}
 ```
 
-Your IDs will differ. The hashes should match. The [tests](test/sandbox.test.mjs) verify that the demo submits exactly once and stops on a mismatched hash.
+Check for `executed: false`, `validation: "input-schema"`, `valid: true` and one valid public `bridgeQuote` step. Stop there. A request to prepare, sign or submit falls outside this exercise.
 
-## Run all six scenarios
+## Before a live trade
 
-```sh
-node bitpont-practice.mjs --check
-node --test
-```
+Get a fresh quote for the [swap](https://www.bitpont.com/swap/sol/usdc/) or [bridge](https://www.bitpont.com/bridge/ethereum/usdc/base/usdc/) on Bitpont.com. Review the network, assets, minimum output, expiry, provider costs and [Bitpont fees](https://www.bitpont.com/fees/). Check the fee basis, asset, amount and recipient against the exact transaction before wallet approval. Stop and refresh the quote if any required terms are missing or have changed.
 
-The first command runs all six scenarios over both REST and MCP. The second includes those 12 checks and additional assertions on recovery and receipts. Both use temporary loopback ports and in-memory databases.
+If a live submission times out, [recover the original ticket](https://www.bitpont.com/developers/agent-recovery/#next-action) in the same private workspace before retrying. Check the transaction identity and settlement separately. A [bridge](https://www.bitpont.com/help/ai-agents/cross-chain-bridge/) needs proof of destination delivery. A quoted fee alone is no proof of collection.
 
-| Scenario | Expected behavior |
-| --- | --- |
-| `swap` | Read the finalized receipt and simulated output. |
-| `expired-quote` | Stop at the expiry check before signing. |
-| `insufficient-gas` | Stop at the gas reserve check. |
-| `partial-fill` | Record one unit filled and two still outstanding. |
-| `lost-response` | Recover the existing submission by request ID. |
-| `bridge-refund` | Keep the reported refund unverified until there is evidence of delivery. |
+## Moving from version 0.1.0
 
-## Connect your own client
+This branch replaces the local practice server and its six transaction simulations with hosted input checks. There is no local server, signing helper, database or settlement simulation here. Retire your loopback connection before using these examples. Keep old practice keys, identifiers, receipts and databases local. They cannot be used to recover live transactions.
 
-Run `node bitpont-practice.mjs` and leave it running. Use a local client that sends JSON POST requests to `127.0.0.1`. The server rejects browser requests with an Origin header.
-
-- **MCP** — Connect to `http://127.0.0.1:8788/api/v1/mcp` and call `tools/list` to discover the six practice tools.
-- **REST** — Start at `http://127.0.0.1:8788/api/v1/practice/start`. The [demo](examples/lost-response.mjs) shows the request bodies and endpoint sequence.
-
-The standalone server saves tickets in `bitpont-practice.sqlite` across restarts. Set `BITPONT_PRACTICE_DB` to `:memory:` for a disposable session or set `PORT` to choose another port.
-
-All balances, fills and receipts are simulated. The sandbox checks fixture signatures on chain ID 31337 and has no blockchain connection. Use only disposable test wallets. Never enter private keys or seed phrases.
-
-## Source and license
-
-The [Bitpont practice server](https://www.bitpont.com/developers/quickstart/) targets API revision 1.36.0. This repository preserves the [downloaded bundle](https://www.bitpont.com/assets/sdk/bitpont-practice.mjs) and appends `createPracticeSigner()` so the demo can reuse its bundled wallet implementation.
-
-[License](LICENSE) · [Third-party notices](THIRD_PARTY_NOTICES.md) · [API documentation](https://www.bitpont.com/developers/)
-
-[First contribution](CONTRIBUTING.md#a-first-contribution) · [License](LICENSE) · [Security](SECURITY.md)
+[Contributing](CONTRIBUTING.md) · [License](LICENSE) · [Security](SECURITY.md) · [Changelog](CHANGELOG.md)

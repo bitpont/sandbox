@@ -1,6 +1,6 @@
-# Contribute to sandbox
+# Contribute to Bitpont Sandbox
 
-From a clean checkout with Node.js 24.2 or newer, run the offline suite.
+Use Node.js 24.2 or newer. Run the tests without contacting Bitpont.
 
 ```sh
 node --test
@@ -8,16 +8,8 @@ node --test
 
 ## A first contribution
 
-Add a walkthrough for the bridge refund case. Show how a client distinguishes a reported refund from confirmed delivery using a simulated receipt.
+Add a test for a validation response that should stop the example. Mock the network, use synthetic data and verify the client makes no second request.
 
-Check existing issues before starting. Include the expected behavior, a minimal test and the command you used to verify it. Use fabricated identifiers and amounts. Keep live requests opt-in. Avoid committing private logs, credentials or account data. See [security reporting](SECURITY.md) for private issues.
+Keep each exercise limited to a documented public workflow check on Bitpont.com. Use fixed example inputs. Exclude credentials, private logs, real wallet data, alternate API hosts, provider calls, signing and submission. A new scenario needs a public schema and tests for success and failure. For sensitive reports use [Bitpont security](SECURITY.md).
 
-## Release process
-
-Review changes on the first Monday of each month. Skip a release when there are no user-facing changes. Ship urgent fixes as needed.
-
-1. Update `VERSION`, the package version and [the changelog](CHANGELOG.md). Describe compatibility and any migration steps.
-2. Run the tests and the documented example. Check the exact revision on the default branch.
-3. Merge the reviewed version change into main. In the Bitpont repository, a change to `VERSION` in the latest commit triggers a tagged GitHub release after the tests pass. Verify the release links and archive contents.
-
-Contributions are distributed under the [integration license](LICENSE).
+CI runs the offline tests with read-only permissions. Contributions are distributed under the [integration license](LICENSE).
