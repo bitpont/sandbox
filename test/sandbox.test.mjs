@@ -87,6 +87,16 @@ for (const [name, respond] of [
   });
 }
 
+test('bridge validation stops if the step requires private access', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const fixture = result(JSON.parse(options.body).calls);
+    fixture.data.steps[0].publicAccess = false;
+    return Response.json(fixture);
+  });
+  await assert.rejects(check('bridge'), /schema and access for bridgeQuote/);
+  assert.equal(request.mock.callCount(), 1);
+});
+
 test('the MCP example asks for exactly the same hosted bridge validation', async t => {
   const { readFile } = await import('node:fs/promises');
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');

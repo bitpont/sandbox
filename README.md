@@ -4,7 +4,7 @@ Check a proposed Solana swap or Ethereum to Base bridge using [Bitpont's hosted 
 
 ## Run the checks
 
-Use Node.js 24.2 or newer and an internet connection. No package installation is required.
+Use the `main` branch with Node.js 24.2 or newer and an internet connection. No package installation is required. The [v0.1.0 release](https://github.com/bitpont/sandbox/releases/tag/v0.1.0) contains the older local practice server. See [migration guidance](#moving-from-version-010).
 
 ```sh
 git clone https://github.com/bitpont/sandbox.git
@@ -24,7 +24,11 @@ Read [the example inputs](examples/check.mjs). Both set a slippage limit of 50 b
 
 ## Check the same bridge plan over MCP
 
-[Connect a client](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/) to `https://www.bitpont.com/api/v1/mcp` over Streamable HTTP. Inspect `bitpont_checkWorkflow` with `bitpont_getTool`. If it is public and read-only, approve just this one set of arguments for `bitpont_callTool`. Keep manual approval enabled because the dispatcher also supports operations that change state.
+[Connect your MCP client](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/) to `https://www.bitpont.com/api/v1/mcp` over Streamable HTTP. See [client setup examples](https://github.com/bitpont/mcp-server#connect-to-the-hosted-server).
+
+1. After initialization, use `tools/list` to check the available tools. Keep dispatch disabled during discovery.
+2. Search for `checkWorkflow` with `bitpont_searchTools`, then inspect `bitpont_checkWorkflow` with `bitpont_getTool`. Continue only if the schema confirms that the validator is public and read-only.
+3. For validation only, approve the following arguments once for `bitpont_callTool`. Keep manual approval enabled. The inner `bridgeQuote` describes the proposed call. Do not invoke it separately.
 
 ```json
 {
