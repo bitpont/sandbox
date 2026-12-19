@@ -2,6 +2,12 @@
 
 What should a trading agent do when its submission reaches the server but the response never arrives? Rehearse that failure and five other scenarios through Bitpont’s local REST and MCP interfaces.
 
+## Compare with hosted Bitpont
+
+For an interrupted operation on Bitpont.com, [check the recovery guide](https://www.bitpont.com/developers/agent-recovery/#next-action). Recovery uses the original workspace and request or execution ID. Keep this demo’s signer, IDs and simulated receipts local.
+
+To try the hosted service separately, [run a public market lookup](https://www.bitpont.com/help/ai-agents/#agent-try) or [connect your MCP client](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/). The hosted server starts with search, schema lookup and dispatch. The six practice tools belong to the local sandbox.
+
 ## Recover a lost response
 
 Use Node.js 24.2 or newer. After cloning, everything runs offline with no package installation, API key or funded wallet.
@@ -23,12 +29,6 @@ Outcome          finalized (simulated)
 ```
 
 Your IDs will differ. The hashes should match. The [tests](test/sandbox.test.mjs) verify that the demo submits exactly once and stops on a mismatched hash.
-
-## Compare with hosted Bitpont
-
-For an interrupted operation on Bitpont.com, [check the recovery guide](https://www.bitpont.com/developers/agent-recovery/#next-action). Recovery uses the original workspace and request or execution ID. Keep this demo’s signer, IDs and simulated receipts local.
-
-To try the hosted service separately, [run a public market lookup](https://www.bitpont.com/help/ai-agents/#agent-try) or [connect your MCP client](https://www.bitpont.com/developers/agent-connections/). The hosted server starts with search, schema lookup and dispatch. The six practice tools belong to the local sandbox.
 
 ## Run all six scenarios
 
