@@ -13,7 +13,7 @@ node examples/check.mjs swap
 node examples/check.mjs bridge
 ```
 
-Each command sends one fixed example to `https://www.bitpont.com/api/v1/agent/workflow/check`. The client rejects redirects and stops if Bitpont is unavailable. It never contacts a liquidity provider.
+Each command sends one fixed example to `https://www.bitpont.com/api/v1/agent/workflow/check`. The client requires a complete HTTP 200 response for `agent.checkWorkflow` with state `available`. It rejects redirects, stale results and steps that require an existing workspace. It never contacts a liquidity provider.
 
 | Example | Proposed calls | What to check |
 | --- | --- | --- |

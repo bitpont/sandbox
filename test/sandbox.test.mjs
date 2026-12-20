@@ -5,6 +5,9 @@ import { check } from '../examples/check.mjs';
 function result(calls) {
   return {
     requestId: 'example',
+    resource: 'agent.checkWorkflow',
+    state: 'available',
+    freshness: 'unknown',
     data: {
       executed: false, validation: 'input-schema', valid: true, issues: [],
       steps: calls.map(({ tool }) => ({
@@ -62,6 +65,8 @@ test('unknown scenarios never reach the network', async t => {
 for (const [name, respond] of [
   ['connection error', () => { throw new Error('unavailable'); }],
   ['redirect', () => Response.redirect('https://example.invalid/')],
+  ['unexpected workspace mode', data => { data.steps[0].workspaceMode = 'reuse-original'; }],
+  ['missing workspace mode', data => { delete data.steps[0].workspaceMode; }],
   ['rate limit', () => new Response(null, { status: 429 })],
   ['invalid JSON', () => new Response('unavailable')],
   ['missing request ID', data => Response.json({ data })],
@@ -109,3 +114,33 @@ test('the MCP example asks for exactly the same hosted bridge validation', async
   });
   await check('bridge');
 });
+
+test('accepts a public bridge check with an optional workspace', async t => {
+  t.mock.method(globalThis, 'fetch', async (_, options) => {
+    const fixture = result(JSON.parse(options.body).calls);
+    fixture.data.steps[0].workspaceMode = 'optional';
+    return Response.json(fixture);
+  });
+  assert.deepEqual(await check('bridge'), ['bridgeQuote']);
+});
+
+for (const [issue, changes, status = 200] of [
+  ['partial HTTP response', {}, 206],
+  ['accepted but pending', {}, 202],
+  ['blank request ID', { requestId: '  ' }],
+  ['unrelated result', { resource: 'agent.solQuote' }],
+  ['error with valid steps', { error: { code: 'invalid' } }],
+  ['partial state', { state: 'partial' }],
+  ['stale freshness', { freshness: 'stale' }],
+  ['degraded result', { degraded: true }],
+  ['missing state', { state: undefined }]
+]) {
+  test('stops on ' + issue + ' even when every step looks valid', async t => {
+    const request = t.mock.method(globalThis, 'fetch', async (_, options) => {
+      const fixture = result(JSON.parse(options.body).calls);
+      return Response.json({ ...fixture, ...changes }, { status });
+    });
+    await assert.rejects(check('bridge'));
+    assert.equal(request.mock.callCount(), 1);
+  });
+}

@@ -40,10 +40,15 @@ export async function check(scenario) {
     cache: 'no-store',
     signal: AbortSignal.timeout(10000)
   });
-  if (!response.ok) throw new Error('Workflow check failed (HTTP ' + response.status + ').');
+  if (response.status !== 200) throw new Error('Workflow check failed (HTTP ' + response.status + ').');
 
-  const { requestId, data } = await response.json();
-  if (typeof requestId !== 'string' || !requestId ||
+  const result = await response.json();
+  const { requestId, data } = result;
+  if (typeof requestId !== 'string' || !requestId.trim() ||
+      result.resource !== 'agent.checkWorkflow' || result.state !== 'available' ||
+      result.error != null || result.stale || result.partial || result.isPartial ||
+      result.degraded || result.expired || result.available === false ||
+      ['stale', 'partial', 'degraded', 'expired', 'unavailable'].includes(result.freshness) ||
       data?.executed !== false || data.validation !== 'input-schema' ||
       data.valid !== true || !noIssues(data.issues) ||
       !Array.isArray(data.steps) || data.steps.length !== calls.length) {
@@ -52,7 +57,8 @@ export async function check(scenario) {
   for (const [index, call] of calls.entries()) {
     const step = data.steps[index];
     if (step?.tool !== call.tool || step.valid !== true || !noIssues(step.issues) ||
-        step.transport !== 'http' || step.publicAccess !== true) {
+        step.transport !== 'http' || step.publicAccess !== true ||
+        !['optional', 'created-if-absent'].includes(step.workspaceMode)) {
       throw new Error('Check the current schema and access for ' + call.tool + '.');
     }
   }
