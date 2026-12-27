@@ -105,7 +105,10 @@ test('bridge validation stops if the step requires private access', async t => {
 test('the MCP example asks for exactly the same hosted bridge validation', async t => {
   const { readFile } = await import('node:fs/promises');
   const readme = await readFile(new URL('../README.md', import.meta.url), 'utf8');
-  assert.match(readme, /`https:\/\/www\.bitpont\.com\/api\/v1\/mcp`/);
+  assert.ok(readme.includes('`https://www.bitpont.com/api/v1/mcp?catalog=full`'));
+  for (const term of ['tools/list', 'nextCursor', 'tools/call', '?catalog=compact']) {
+    assert.ok(readme.includes(term), term);
+  }
   const example = JSON.parse(readme.split('```json')[1].split('```')[0]);
   t.mock.method(globalThis, 'fetch', async (_, options) => {
     const body = JSON.parse(options.body);
