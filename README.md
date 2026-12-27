@@ -24,11 +24,11 @@ Read [the example inputs](examples/check.mjs). Both set a slippage limit of 50 b
 
 ## Check the same bridge plan over MCP
 
-[Connect your MCP client](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/) to `https://www.bitpont.com/api/v1/mcp` over Streamable HTTP. See [client setup examples](https://github.com/bitpont/mcp-server#connect-to-the-hosted-server).
+[Connect to Bitpont](https://www.bitpont.com/help/ai-agents/connect-bitpont-mcp/) over Streamable HTTP at `https://www.bitpont.com/api/v1/mcp?catalog=full`. See [client setup examples](https://github.com/bitpont/mcp-server#connect-to-the-hosted-server). Keep manual approval enabled because the full catalogue includes tools that can change state.
 
-1. After initialization, use `tools/list` to check the available tools. Keep dispatch disabled during discovery.
-2. Search for `checkWorkflow` with `bitpont_searchTools`, then inspect `bitpont_checkWorkflow` with `bitpont_getTool`. Continue only if the schema confirms that the validator is public and read-only.
-3. For validation only, approve the following arguments once for `bitpont_callTool`. Keep manual approval enabled. The inner `bridgeQuote` describes the proposed call. Do not invoke it separately.
+1. After initialization, call `tools/list`. Pass each `nextCursor` back as `cursor` until no cursor remains. The full catalogue has 1,253 tools across 32 pages.
+2. Inspect `bitpont_checkWorkflow`. Check the input schema, `readOnlyHint: true` and `destructiveHint: false`. Stop if discovery fails, a schema differs or credentials are requested.
+3. Review the JSON below as the `params` of one `tools/call` request. Approve only the validator. The inner `bridgeQuote` describes a proposed call. Do not invoke it separately.
 
 ```json
 {
@@ -50,6 +50,8 @@ Read [the example inputs](examples/check.mjs). Both set a slippage limit of 50 b
   }
 }
 ```
+
+**Compact clients only.** Replace `?catalog=full` with `?catalog=compact` on the same connection. Use `bitpont_getTool` to confirm public, read-only access with scope `discovery:read` for `bitpont_checkWorkflow`. In this mode, pass the example object as the arguments to `bitpont_callTool` after the same review. Never grant blanket approval to the dispatcher.
 
 Check for `executed: false`, `validation: "input-schema"`, `valid: true` and one valid public `bridgeQuote` step. Stop there. A request to prepare, sign or submit falls outside this exercise.
 
