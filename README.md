@@ -1,6 +1,6 @@
 # Bitpont Sandbox
 
-Check a proposed Solana swap or Ethereum to Base bridge using [Bitpont's hosted workflow validator](https://www.bitpont.com/help/ai-agents/validate-agent-workflows/). The validator checks input fields and access requirements without running the proposed calls. You need no wallet, API key or funds. These examples generate no trading fees.
+Check a proposed Solana swap, USDC bridge or Base gas top-up using [Bitpont's hosted workflow validator](https://www.bitpont.com/help/ai-agents/validate-agent-workflows/). The validator checks input fields and access requirements without running the proposed calls. You need no wallet, API key or funds. These examples generate no trading fees.
 
 ## Run the checks
 
@@ -11,6 +11,7 @@ git clone https://github.com/bitpont/sandbox.git
 cd sandbox
 node examples/check.mjs swap
 node examples/check.mjs bridge
+node examples/check.mjs base-gas
 ```
 
 Each command sends one fixed example to `https://www.bitpont.com/api/v1/agent/workflow/check`. The client requires a complete HTTP 200 response for `agent.checkWorkflow` with state `available`. It rejects redirects, stale results and steps that require an existing workspace. It never contacts a liquidity provider.
@@ -19,8 +20,15 @@ Each command sends one fixed example to `https://www.bitpont.com/api/v1/agent/wo
 | --- | --- | --- |
 | `swap` | `findAssets`, then `solQuote` | The input is 10,000,000 lamports (0.01 SOL). Keep the SOL and USDC mints in order. |
 | `bridge` | `bridgeQuote` | The input is 100,000,000 base units (100 USDC). Ethereum and Base have different USDC contracts. |
+| `base-gas` | `bridgeRouteSearch`, then `bridgeQuote` | The proposed input is 25 USDC on Arbitrum One. The destination is native ETH on Base. |
 
-Read [the example inputs](examples/check.mjs). Both set a slippage limit of 50 basis points. Slippage limits are separate from fees. Success means Bitpont accepted the input shapes and reported public access for each proposed tool. Market availability, balances, fees and settlement remain unchecked.
+### When a checkout has enough USDC but no gas
+
+The `base-gas` example checks the input formats for a separate gas top-up. The first step describes a market search. The second pins Arbitrum native USDC and Base ETH by chain and asset identifier. The all-zero address represents native ETH in the bridge API. It must never be used as a recipient. Neither step runs during validation.
+
+To explore the [Arbitrum USDC to Base ETH market](https://www.bitpont.com/bridge/arbitrum/usdc/base/eth/#bridgeTicket), request a fresh estimate and check source gas, fees, the receiving address and minimum ETH. Confirm delivery on Base and refresh the gas estimate before separately approving any payment.
+
+Read [the example inputs](examples/check.mjs). All three plans set a slippage limit of 50 basis points. Slippage limits are separate from fees. Success means Bitpont accepted the input shapes and reported public access for each proposed tool. Market availability, balances, fees and settlement remain unchecked.
 
 ## Check the same bridge plan over MCP
 
