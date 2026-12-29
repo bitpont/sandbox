@@ -20,8 +20,19 @@ function plan(scenario) {
           amount: '100000000', slippageBps: 50
         } }
       ];
+    case 'base-gas':
+      return [
+        { tool: 'bridgeRouteSearch', input: {
+          sourceNetwork: 'arbitrum', destinationNetwork: 'base', from: 'USDC', to: 'ETH', limit: 2
+        } },
+        { tool: 'bridgeQuote', input: {
+          sourceChain: 'evm:42161', from: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
+          destinationChain: 'evm:8453', to: '0x0000000000000000000000000000000000000000',
+          amount: '25000000', slippageBps: 50
+        } }
+      ];
     default:
-      throw new Error('Choose swap or bridge.');
+      throw new Error('Choose swap, bridge or base-gas.');
   }
 }
 
@@ -67,7 +78,7 @@ export async function check(scenario) {
 
 if (import.meta.main) {
   try {
-    if (process.argv.length !== 3) throw new Error('Usage: node examples/check.mjs swap|bridge');
+    if (process.argv.length !== 3) throw new Error('Usage: node examples/check.mjs swap|bridge|base-gas');
     const tools = await check(process.argv[2]);
     console.log('Bitpont validated inputs for ' + tools.join(', ') + '. No quote or transaction requested.');
   } catch (error) {

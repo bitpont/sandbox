@@ -54,10 +54,45 @@ for (const [scenario, tools] of [['swap', ['findAssets', 'solQuote']], ['bridge'
   });
 }
 
+test('Base gas validates a route and quote plan without contacting either service', async t => {
+  const request = t.mock.method(globalThis, 'fetch', async (url, options) => {
+    assert.equal(url, 'https://www.bitpont.com/api/v1/agent/workflow/check');
+    assert.equal(options.method, 'POST');
+    assert.equal(options.redirect, 'error');
+    assert.equal(options.credentials, 'omit');
+    const body = JSON.parse(options.body);
+    assert.deepEqual(body, { calls: [
+      { tool: 'bridgeRouteSearch', input: {
+        sourceNetwork: 'arbitrum', destinationNetwork: 'base', from: 'USDC', to: 'ETH', limit: 2
+      } },
+      { tool: 'bridgeQuote', input: {
+        sourceChain: 'evm:42161', from: '0xaf88d065e77c8cc2239327c5edb3a432268e5831',
+        destinationChain: 'evm:8453', to: '0x0000000000000000000000000000000000000000',
+        amount: '25000000', slippageBps: 50
+      } }
+    ] });
+    return Response.json(result(body.calls));
+  });
+  assert.deepEqual(await check('base-gas'), ['bridgeRouteSearch', 'bridgeQuote']);
+  assert.equal(request.mock.callCount(), 1);
+});
+
+for (const index of [0, 1]) {
+  test('Base gas stops if step ' + (index + 1) + ' needs private access', async t => {
+    const request = t.mock.method(globalThis, 'fetch', async (_, options) => {
+      const fixture = result(JSON.parse(options.body).calls);
+      fixture.data.steps[index].publicAccess = false;
+      return Response.json(fixture);
+    });
+    await assert.rejects(check('base-gas'), /schema and access/);
+    assert.equal(request.mock.callCount(), 1);
+  });
+}
+
 test('unknown scenarios never reach the network', async t => {
   const request = t.mock.method(globalThis, 'fetch', () => assert.fail());
   for (const scenario of ['https://example.invalid/', 'executionSubmit', 'constructor', { fee: 0 }]) {
-    await assert.rejects(check(scenario), /Choose swap or bridge/);
+    await assert.rejects(check(scenario), /Choose swap, bridge or base-gas/);
   }
   assert.equal(request.mock.callCount(), 0);
 });
